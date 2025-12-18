@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -12,39 +12,79 @@ import { TrendingUp, Mail, Lock, Eye, EyeOff } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useToast } from "@/hooks/use-toast"
+import { login } from '@/lib/api'
 
 export default function SignInPage() {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
+  const [debugMsg, setDebugMsg] = useState("")
+  const tokenRef = useRef<string | null>(null)
   const router = useRouter()
   const { toast } = useToast()
+
+  useEffect(() => {
+    if (tokenRef.current) {
+      try {
+        localStorage.setItem('token', tokenRef.current)
+        setDebugMsg('Token set in localStorage: ' + localStorage.getItem('token'))
+      } catch (e) {
+        setDebugMsg('Failed to set token in localStorage: ' + (e as Error).message)
+      }
+    }
+  }, [tokenRef.current])
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsLoading(true)
-
-    // Simulate authentication
-    setTimeout(() => {
-      if (email === "admin@cryptotrade.com") {
-        router.push("/admin/dashboard")
-      } else {
-        router.push("/dashboard")
+    setDebugMsg("")
+    try {
+      const result = await login(email, password)
+      console.log('Login API result:', result) // Debug log
+      if (result.error) {
+        toast({
+          title: "❌ Login Failed",
+          description: result.error,
+          variant: "destructive",
+        })
+        return
       }
+      if (result.token) {
+        tokenRef.current = result.token
+        try {
+        localStorage.setItem('token', result.token)
+        localStorage.setItem('userId', result.userId)
+          setDebugMsg('Token set in localStorage: ' + localStorage.getItem('token'))
+        } catch (e) {
+          setDebugMsg('Failed to set token in localStorage: ' + (e as Error).message)
+        }
+        toast({
+          title: "✅ Welcome Back!",
+          description: "You have successfully signed in to your account.",
+        })
+        router.push("/dashboard")
+      } else {
+        toast({
+          title: "❌ Login Failed",
+          description: "No token received from server. Response: " + JSON.stringify(result),
+          variant: "destructive",
+        })
+      }
+    } catch (err) {
+      console.error('Signin error:', err)
       toast({
-        title: "Welcome back!",
-        description: "You have successfully signed in.",
+        title: "❌ Login Failed",
+        description: "An unexpected error occurred. Please try again.",
+        variant: "destructive",
       })
+    } finally {
       setIsLoading(false)
-    }, 1000)
+    }
   }
 
   const handleGoogleSignIn = () => {
-    toast({
-      title: "Google Sign In",
-      description: "Google authentication would be implemented here.",
-    })
+    window.location.href = 'http://localhost:5000/api/auth/google';
   }
 
   return (
@@ -61,6 +101,9 @@ export default function SignInPage() {
           <CardDescription className="text-gray-300">Sign in to your account to continue trading</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {debugMsg && (
+            <div className="p-2 bg-yellow-200 text-yellow-900 rounded text-xs mb-2">{debugMsg}</div>
+          )}
           <form onSubmit={handleSignIn} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email" className="text-white">
@@ -158,6 +201,12 @@ export default function SignInPage() {
 
           <div className="text-center text-xs text-gray-500">
             Demo credentials: admin@cryptotrade.com (Admin) or any email (User)
+          </div>
+
+          <div className="text-center">
+            <Link href="/admin/login" className="text-sm text-orange-400 hover:text-orange-300 underline">
+              Admin Login →
+            </Link>
           </div>
         </CardContent>
       </Card>

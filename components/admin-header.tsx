@@ -11,10 +11,24 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
-import { TrendingUp, Bell, Settings, LogOut, User, Shield } from "lucide-react"
+import { TrendingUp, Settings, LogOut, User, Shield } from "lucide-react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { useToast } from "@/hooks/use-toast"
+import { AdminNotificationBell } from "@/components/admin-notification-bell"
 
 export function AdminHeader() {
+  const router = useRouter()
+  const { toast } = useToast()
+
+  const handleLogout = () => {
+    toast({
+      title: "Logged Out",
+      description: "You have been successfully logged out of the admin panel.",
+    })
+    router.push("/admin/login")
+  }
+
   return (
     <header className="border-b border-white/10 backdrop-blur-sm">
       <div className="container mx-auto px-4 py-4 flex items-center justify-between">
@@ -32,9 +46,7 @@ export function AdminHeader() {
         </div>
 
         <div className="flex items-center space-x-4">
-          <Button variant="ghost" size="icon" className="text-white hover:bg-white/10">
-            <Bell className="h-5 w-5" />
-          </Button>
+          <AdminNotificationBell />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -49,7 +61,7 @@ export function AdminHeader() {
               <DropdownMenuLabel className="font-normal">
                 <div className="flex flex-col space-y-1">
                   <p className="text-sm font-medium leading-none text-white">Admin User</p>
-                  <p className="text-xs leading-none text-gray-400">admin@cryptotrade.com</p>
+                  <p className="text-xs leading-none text-gray-400">Mosesemray@gmail.com</p>
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator className="bg-white/10" />
@@ -62,7 +74,7 @@ export function AdminHeader() {
                 Settings
               </DropdownMenuItem>
               <DropdownMenuSeparator className="bg-white/10" />
-              <DropdownMenuItem className="text-white hover:bg-white/10">
+              <DropdownMenuItem className="text-white hover:bg-white/10" onClick={handleLogout}>
                 <LogOut className="mr-2 h-4 w-4" />
                 Log out
               </DropdownMenuItem>

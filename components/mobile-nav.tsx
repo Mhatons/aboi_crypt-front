@@ -14,6 +14,7 @@ const navigation = [
   { name: "Portfolio", href: "/portfolio" },
   { name: "Deposit", href: "/deposit" },
   { name: "Withdraw", href: "/withdraw" },
+  { name: "Wallet Connect", href: "/wallet-connect" },
 ]
 
 export function MobileNav() {

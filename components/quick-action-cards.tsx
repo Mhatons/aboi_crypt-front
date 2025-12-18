@@ -89,7 +89,7 @@ export function QuickActionCards({ balance = defaultBalance }: QuickActionCardsP
               <p className="text-sm text-gray-400">{action.description}</p>
               <Link href={action.href}>
                 <Button
-                  className="w-full mt-3 bg-white/10 hover:bg-white/20 text-white border-white/20"
+                  className="w-full mt-3 bg-white/10 hover:bg-white/20 text-gray-200 border-white/20"
                   variant="outline"
                 >
                   Get Started

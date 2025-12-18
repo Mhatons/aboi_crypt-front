@@ -245,7 +245,7 @@ export default function PortfolioPage() {
 
             <div className="flex items-center space-x-2">
               <Link href="/dashboard">
-                <Button variant="ghost" className="text-gray-400 hover:text-white">
+                <Button variant="outline" className="border-purple-500/50 text-purple-300 hover:bg-purple-500/20 hover:text-purple-200 hover:border-purple-400/70 bg-purple-500/10">
                   ← Back to Dashboard
                 </Button>
               </Link>

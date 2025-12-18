@@ -72,10 +72,10 @@ export class CryptoWebSocket {
       clearInterval(this.updateInterval)
     }
 
-    // Update prices every 800ms for very dynamic feel
+    // Update prices every 10 seconds for more reasonable updates
     this.updateInterval = setInterval(() => {
       this.updatePrices()
-    }, 800)
+    }, 10000)
 
     // Send initial updates immediately
     setTimeout(() => this.updatePrices(), 100)

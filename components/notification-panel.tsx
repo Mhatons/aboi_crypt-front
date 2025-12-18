@@ -85,14 +85,14 @@ export function NotificationPanel() {
             <CardDescription className="text-gray-300">Stay updated with your account activity</CardDescription>
           </div>
           <div className="flex items-center space-x-2">
-            <Button variant="outline" size="sm" className="border-white/20 text-white hover:bg-white/10 bg-transparent">
+            <Button variant="outline" size="sm" className="border-purple-500/50 text-purple-300 hover:bg-purple-500/20 hover:text-purple-200 hover:border-purple-400/70 bg-purple-500/10">
               Mark All Read
             </Button>
             <Link href="/notifications">
               <Button
                 variant="outline"
                 size="sm"
-                className="border-white/20 text-white hover:bg-white/10 bg-transparent"
+                className="border-purple-500/50 text-purple-300 hover:bg-purple-500/20 hover:text-purple-200 hover:border-purple-400/70 bg-purple-500/10"
               >
                 <ExternalLink className="h-4 w-4 mr-2" />
                 View All
@@ -124,7 +124,7 @@ export function NotificationPanel() {
                     <p className="text-xs text-gray-500 mt-2">{notification.time}</p>
                   </div>
                 </div>
-                <Button variant="ghost" size="sm" className="text-gray-400 hover:text-white">
+                <Button variant="outline" size="sm" className="border-red-500/50 text-red-300 hover:bg-red-500/20 hover:text-red-200 hover:border-red-400/70 bg-red-500/10">
                   <X className="h-4 w-4" />
                 </Button>
               </div>

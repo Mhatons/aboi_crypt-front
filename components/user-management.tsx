@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -9,63 +9,45 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Search, Filter, MoreHorizontal, Eye, Ban, CheckCircle } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-
-const users = [
-  {
-    id: "USR-001",
-    name: "John Doe",
-    email: "john@example.com",
-    balance: 12450.75,
-    status: "active",
-    joinDate: "2024-01-15",
-    trades: 45,
-    verified: true,
-  },
-  {
-    id: "USR-002",
-    name: "Jane Smith",
-    email: "jane@example.com",
-    balance: 8920.3,
-    status: "active",
-    joinDate: "2024-01-10",
-    trades: 32,
-    verified: true,
-  },
-  {
-    id: "USR-003",
-    name: "Mike Johnson",
-    email: "mike@example.com",
-    balance: 5670.0,
-    status: "suspended",
-    joinDate: "2024-01-08",
-    trades: 18,
-    verified: false,
-  },
-  {
-    id: "USR-004",
-    name: "Sarah Wilson",
-    email: "sarah@example.com",
-    balance: 15230.9,
-    status: "active",
-    joinDate: "2024-01-05",
-    trades: 67,
-    verified: true,
-  },
-  {
-    id: "USR-005",
-    name: "David Brown",
-    email: "david@example.com",
-    balance: 3450.25,
-    status: "pending",
-    joinDate: "2024-01-20",
-    trades: 5,
-    verified: false,
-  },
-]
+import { getAllUsersAdmin } from "@/lib/api"
 
 export function UserManagement() {
   const [searchTerm, setSearchTerm] = useState("")
-  const [filteredUsers, setFilteredUsers] = useState(users)
+  const [filteredUsers, setFilteredUsers] = useState<any[]>([])
+  const [users, setUsers] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    async function fetchUsers() {
+      setLoading(true)
+      setError(null)
+      const token = typeof window !== 'undefined' ? localStorage.getItem("token") : null
+      console.log('[UserManagement] Fetched token from localStorage:', token)
+      if (!token) {
+        setError("Not authenticated as admin.")
+        setLoading(false)
+        return
+      }
+      try {
+        const data = await getAllUsersAdmin(token)
+        console.log('[UserManagement] getAllUsersAdmin API result:', data)
+        if (data && Array.isArray(data.users)) {
+          setUsers(data.users)
+          setFilteredUsers(data.users)
+          console.log('[UserManagement] users found:', data.users.length, data.users)
+        } else {
+          setError("No user data found.")
+          console.log('[UserManagement] No user data in API response', data)
+        }
+      } catch (e: any) {
+        setError("Failed to load users.")
+        console.log('[UserManagement] API call error:', e)
+      }
+      setLoading(false)
+    }
+    fetchUsers()
+  }, [])
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -86,10 +68,13 @@ export function UserManagement() {
       (user) =>
         user.name.toLowerCase().includes(term.toLowerCase()) ||
         user.email.toLowerCase().includes(term.toLowerCase()) ||
-        user.id.toLowerCase().includes(term.toLowerCase()),
+        user.id.toString().toLowerCase().includes(term.toLowerCase()),
     )
     setFilteredUsers(filtered)
   }
+
+  if (loading) return <div className="px-6 py-12 text-center">Loading users...</div>
+  if (error) return <div className="px-6 py-12 text-center text-red-500">{error}</div>
 
   return (
     <Card className="bg-white/5 border-white/10 backdrop-blur-sm">
@@ -112,7 +97,7 @@ export function UserManagement() {
             <Button
               variant="outline"
               size="icon"
-              className="border-white/20 text-white hover:bg-white/10 bg-transparent"
+              className="border-white/20 text-gray-300 hover:text-white bg-white/10 hover:bg-white/20"
             >
               <Filter className="h-4 w-4" />
             </Button>
@@ -138,18 +123,18 @@ export function UserManagement() {
                   <TableCell>
                     <div className="flex items-center space-x-3">
                       <Avatar className="h-8 w-8">
-                        <AvatarImage src="/placeholder-user.jpg" alt={user.name} />
+                        <AvatarImage src={user.profilePicture || "/placeholder-user.jpg"} alt={user.name} />
                         <AvatarFallback className="bg-purple-500 text-white text-xs">
                           {user.name
                             .split(" ")
-                            .map((n) => n[0])
+                            .map((n: string) => n[0])
                             .join("")}
                         </AvatarFallback>
                       </Avatar>
                       <div>
                         <div className="flex items-center space-x-2">
                           <p className="font-medium text-white">{user.name}</p>
-                          {user.verified && <CheckCircle className="h-4 w-4 text-green-400" />}
+                          {user.isVerified && <CheckCircle className="h-4 w-4 text-green-400" />}
                         </div>
                         <p className="text-sm text-gray-400">{user.email}</p>
                         <p className="text-xs text-gray-500">{user.id}</p>
@@ -157,7 +142,7 @@ export function UserManagement() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <p className="font-medium text-white">${user.balance.toLocaleString()}</p>
+                    <p className="font-medium text-white">${user.balance?.toLocaleString?.() ?? 0}</p>
                   </TableCell>
                   <TableCell>
                     <Badge className={getStatusColor(user.status)}>{user.status}</Badge>
@@ -171,7 +156,7 @@ export function UserManagement() {
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="text-gray-400 hover:text-white">
+                        <Button variant="outline" size="icon" className="border-purple-500/50 text-purple-300 hover:bg-purple-500/20 hover:text-purple-200 hover:border-purple-400/70 bg-purple-500/10">
                           <MoreHorizontal className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>

@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
 
 const navigation = [
   { name: "Dashboard", href: "/dashboard" },
@@ -10,6 +11,7 @@ const navigation = [
   { name: "Portfolio", href: "/portfolio" },
   { name: "Deposit", href: "/deposit" },
   { name: "Withdraw", href: "/withdraw" },
+  { name: "Wallet Connect", href: "/wallet-connect" },
 ]
 
 export function NavigationMenu() {
@@ -29,6 +31,11 @@ export function NavigationMenu() {
           {item.name}
         </Link>
       ))}
+      {/* <Link href="/profile">
+        <Button variant="ghost" className="w-full justify-start">
+          Profile
+        </Button>
+      </Link> */}
     </nav>
   )
 }

@@ -12,7 +12,6 @@ import { Separator } from "@/components/ui/separator"
 import { Badge } from "@/components/ui/badge"
 import {
   ArrowLeft,
-  User,
   Shield,
   Bell,
   TrendingUp,
@@ -24,13 +23,17 @@ import {
   Lock,
   Trash2,
   Download,
+  CreditCard,
+  Menu,
+  X,
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { ProfileSettings } from "@/components/profile-settings"
+import BillingPayments from "@/components/billing-payments"
 
 export default function SettingsPage() {
   const { toast } = useToast()
-  const [activeTab, setActiveTab] = useState("profile")
+  const [activeTab, setActiveTab] = useState("billing")
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
   // Notification Settings State
   const [notifications, setNotifications] = useState({
@@ -89,57 +92,152 @@ export default function SettingsPage() {
     })
   }
 
+  const tabItems = [
+    {
+      value: "billing",
+      icon: CreditCard,
+      label: "Billing & Payments",
+      mobileLabel: "Billing",
+    },
+    {
+      value: "security",
+      icon: Shield,
+      label: "Security",
+      mobileLabel: "Security",
+    },
+    {
+      value: "notifications",
+      icon: Bell,
+      label: "Notifications",
+      mobileLabel: "Notifications",
+    },
+    {
+      value: "trading",
+      icon: TrendingUp,
+      label: "Trading",
+      mobileLabel: "Trading",
+    },
+    {
+      value: "api",
+      icon: Key,
+      label: "API",
+      mobileLabel: "API",
+    },
+    {
+      value: "privacy",
+      icon: Eye,
+      label: "Privacy",
+      mobileLabel: "Privacy",
+    },
+  ]
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-900 via-purple-900 to-violet-900">
       <div className="container mx-auto px-4 py-8">
         {/* Header */}
-        <div className="flex items-center justify-between mb-8">
-          <div className="flex items-center space-x-4">
-            <Link href="/dashboard">
-              <Button variant="ghost" size="sm" className="text-white hover:text-purple-300">
-                <ArrowLeft className="h-4 w-4 mr-2" />
-                Back to Dashboard
-              </Button>
-            </Link>
-            <div>
-              <h1 className="text-3xl font-bold text-white">Settings</h1>
-              <p className="text-gray-300">Manage your account preferences and security settings</p>
+        <div className="mb-8">
+          <div className="mb-4 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+            <div className="mb-2 lg:mb-0">
+              <Link href="/dashboard">
+                <Button variant="ghost" size="sm" className="text-white hover:text-purple-300 hover:bg-white/10">
+                  <ArrowLeft className="h-4 w-4 mr-2" />
+                  Back to Dashboard
+                </Button>
+              </Link>
             </div>
+            <div className="text-center lg:text-left w-full">
+              <h1 className="text-3xl lg:text-4xl font-bold text-white mb-2">Settings</h1>
+              <p className="text-gray-300 text-lg">Manage your account preferences and security settings</p>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="lg:hidden text-white hover:text-purple-300 hover:bg-white/10 absolute top-4 right-4"
+              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            >
+              {isMobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </Button>
           </div>
         </div>
 
+        {/* Mobile Menu Overlay */}
+        {isMobileMenuOpen && (
+          <div className="lg:hidden fixed inset-0 bg-black/50 z-50">
+            <div className="absolute top-0 right-0 h-full w-80 bg-gray-900/95 backdrop-blur-sm border-l border-white/10 p-6">
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="text-xl font-semibold text-white">Settings Menu</h2>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="text-white hover:text-purple-300"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+              <div className="space-y-2">
+                {tabItems.map((item) => (
+                  <Button
+                    key={item.value}
+                    variant={activeTab === item.value ? "default" : "ghost"}
+                    className={`w-full justify-start ${
+                      activeTab === item.value
+                        ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white"
+                        : "text-white hover:bg-white/10"
+                    }`}
+                    onClick={() => {
+                      setActiveTab(item.value)
+                      setIsMobileMenuOpen(false)
+                    }}
+                  >
+                    <item.icon className="h-4 w-4 mr-3" />
+                    {item.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Settings Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-2 lg:grid-cols-6 bg-white/10 backdrop-blur-sm">
-            <TabsTrigger value="profile" className="flex items-center space-x-2">
-              <User className="h-4 w-4" />
-              <span className="hidden sm:inline">Profile</span>
-            </TabsTrigger>
-            <TabsTrigger value="security" className="flex items-center space-x-2">
-              <Shield className="h-4 w-4" />
-              <span className="hidden sm:inline">Security</span>
-            </TabsTrigger>
-            <TabsTrigger value="notifications" className="flex items-center space-x-2">
-              <Bell className="h-4 w-4" />
-              <span className="hidden sm:inline">Notifications</span>
-            </TabsTrigger>
-            <TabsTrigger value="trading" className="flex items-center space-x-2">
-              <TrendingUp className="h-4 w-4" />
-              <span className="hidden sm:inline">Trading</span>
-            </TabsTrigger>
-            <TabsTrigger value="api" className="flex items-center space-x-2">
-              <Key className="h-4 w-4" />
-              <span className="hidden sm:inline">API</span>
-            </TabsTrigger>
-            <TabsTrigger value="privacy" className="flex items-center space-x-2">
-              <Eye className="h-4 w-4" />
-              <span className="hidden sm:inline">Privacy</span>
-            </TabsTrigger>
-          </TabsList>
+          {/* Desktop TabsList */}
+          <div className="hidden lg:block">
+            <TabsList className="grid w-full grid-cols-6 bg-white/10 backdrop-blur-sm border border-white/20 rounded-xl overflow-hidden shadow-lg">
+              {tabItems.map((item) => (
+                <TabsTrigger
+                  key={item.value}
+                  value={item.value}
+                  className="flex items-center space-x-2 data-[state=active]:bg-gradient-to-r data-[state=active]:from-purple-500 data-[state=active]:to-pink-500 data-[state=active]:text-white transition-all duration-200"
+                >
+                  <item.icon className="h-4 w-4" />
+                  <span>{item.label}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
 
-          {/* Profile Settings Tab */}
-          <TabsContent value="profile">
-            <ProfileSettings />
+          {/* Mobile TabsList as dropdown */}
+          <div className="lg:hidden mb-4">
+            <div className="relative">
+              <select
+                className="w-full rounded-lg bg-white/10 border border-white/20 text-white p-2 focus:outline-none focus:ring-2 focus:ring-purple-500 appearance-none pr-10"
+                value={activeTab}
+                onChange={e => setActiveTab(e.target.value)}
+              >
+                {tabItems.map((item) => (
+                  <option key={item.value} value={item.value}>{item.label}</option>
+                ))}
+              </select>
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-white/60">
+                <svg width="20" height="20" fill="none" viewBox="0 0 20 20"><path d="M6 8l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              </span>
+            </div>
+          </div>
+
+          {/* Billing & Payments Tab */}
+          <TabsContent value="billing" className="space-y-6">
+            <BillingPayments />
           </TabsContent>
 
           {/* Security Settings Tab */}
@@ -531,14 +629,14 @@ export default function SettingsPage() {
                         <Button
                           variant="outline"
                           size="sm"
-                          className="border-white/20 text-white hover:bg-white/10 bg-transparent"
+                          className="border-white/20 text-gray-300 hover:text-white bg-white/10 hover:bg-white/20"
                         >
                           Edit
                         </Button>
                         <Button
                           variant="outline"
                           size="sm"
-                          className="border-red-500/20 text-red-400 hover:bg-red-500/10 bg-transparent"
+                          className="border-red-500/20 text-red-400 hover:bg-red-500/10 bg-white/10 hover:bg-red-500/20"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -560,14 +658,14 @@ export default function SettingsPage() {
                         <Button
                           variant="outline"
                           size="sm"
-                          className="border-white/20 text-white hover:bg-white/10 bg-transparent"
+                          className="border-white/20 text-gray-300 hover:text-white bg-white/10 hover:bg-white/20"
                         >
                           Edit
                         </Button>
                         <Button
                           variant="outline"
                           size="sm"
-                          className="border-red-500/20 text-red-400 hover:bg-red-500/10 bg-transparent"
+                          className="border-red-500/20 text-red-400 hover:bg-red-500/10 bg-white/10 hover:bg-red-500/20"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>

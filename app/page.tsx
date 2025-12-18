@@ -17,6 +17,11 @@ export default function HomePage() {
               </div>
             </div>
             <div className="flex items-center space-x-4">
+              <Link href="/admin/login">
+                <Button variant="ghost" className="text-orange-400 hover:text-orange-300">
+                  Admin
+                </Button>
+              </Link>
               <Link href="/auth/signin">
                 <Button variant="ghost" className="text-white hover:text-purple-300">
                   Sign In

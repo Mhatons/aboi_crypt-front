@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -10,48 +10,191 @@ import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { DashboardHeader } from "@/components/dashboard-header"
-import { ArrowDownLeft, Copy, AlertCircle, Bitcoin, DollarSign, Wallet, CreditCard, Info } from "lucide-react"
+import { ArrowDownLeft, Copy, AlertCircle, Bitcoin, DollarSign, Wallet, CreditCard, Info, Loader2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import Link from "next/link"
+import { depositAPI } from "@/lib/api"
+import { webSocketClient } from "@/lib/websocket-client"
 
-const supportedCurrencies = [
-  {
-    symbol: "USD",
-    name: "US Dollar",
-    icon: <DollarSign className="h-5 w-5 text-green-400" />,
-    minDeposit: 10,
-    fee: 0.1, // 0.1%
-    methods: ["bank", "card"],
-    address: "Bank Transfer Available",
-  },
-  {
-    symbol: "BTC",
-    name: "Bitcoin",
-    icon: <Bitcoin className="h-5 w-5 text-orange-400" />,
-    minDeposit: 0.001,
-    fee: 0.1, // 0.1%
-    methods: ["wallet"],
-    address: "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
-  },
-  {
-    symbol: "ETH",
-    name: "Ethereum",
-    icon: <div className="h-5 w-5 bg-blue-500 rounded-full flex items-center justify-center text-xs text-white">E</div>,
-    minDeposit: 0.01,
-    fee: 0.1, // 0.1%
-    methods: ["wallet"],
-    address: "0x742d35Cc6634C0532925a3b8D4C9db96590b5c8e",
-  },
-]
+interface DepositCoin {
+  _id: string
+  symbol: string
+  name: string
+  icon?: string
+  minDeposit: number
+  fee: number
+  methods: string[]
+  address?: string
+  isActive: boolean
+}
 
 export default function DepositPage() {
-  const [selectedCurrency, setSelectedCurrency] = useState(supportedCurrencies[0])
+  const [coins, setCoins] = useState<DepositCoin[]>([])
+  const [selectedCurrency, setSelectedCurrency] = useState<DepositCoin | null>(null)
   const [amount, setAmount] = useState("")
   const [depositMethod, setDepositMethod] = useState("wallet")
   const [isProcessing, setIsProcessing] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
+  const [recentDeposits, setRecentDeposits] = useState<any[]>([])
+  const [userWalletAddress, setUserWalletAddress] = useState<string | null>(null)
   const { toast } = useToast()
 
+  // Fetch deposit coins on component mount
+  useEffect(() => {
+    const fetchCoins = async () => {
+      try {
+        const data = await depositAPI.getCoins()
+        setCoins(data)
+        if (data && data.length > 0) {
+          setSelectedCurrency(data[0])
+        }
+      } catch (error) {
+        console.error('Error fetching deposit coins:', error)
+        toast({
+          title: "Error",
+          description: "Failed to load deposit coins. Please try again later.",
+          variant: "destructive"
+        })
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    fetchCoins()
+  }, [toast])
+
+  // Fetch user's unique wallet address when wallet method is selected
+  useEffect(() => {
+    const fetchUserAddress = async () => {
+      if (!selectedCurrency || depositMethod !== 'wallet') {
+        setUserWalletAddress(null)
+        return
+      }
+
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+      if (!token) return
+
+      try {
+        const addressData = await depositAPI.getUserAddress(token, selectedCurrency.symbol)
+        if (addressData.address) {
+          setUserWalletAddress(addressData.address)
+        }
+      } catch (error) {
+        console.error('Error fetching user address:', error)
+      }
+    }
+
+    fetchUserAddress()
+  }, [selectedCurrency, depositMethod])
+
+  // Fetch recent deposits and connect to WebSocket for real-time updates
+  useEffect(() => {
+    const fetchRecentDeposits = async () => {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+      if (!token) return
+
+      try {
+        // Connect to WebSocket for real-time updates
+        await webSocketClient.connect()
+        
+        // Get user ID from token (decode JWT)
+        try {
+          const payload = JSON.parse(atob(token.split('.')[1]))
+          const userId = payload.userId
+          
+          if (userId) {
+            // Subscribe to user's deposit updates
+            webSocketClient.subscribeToUserDeposits(userId)
+            
+            // Listen for deposit status updates
+            const unsubscribe = webSocketClient.onUserDepositStatus((data) => {
+              const updatedDeposit = data.deposit
+              if (!updatedDeposit || !updatedDeposit._id) {
+                console.error('Invalid deposit update received:', data)
+                return
+              }
+
+              console.log('📊 Deposit status update received:', updatedDeposit)
+              
+              setRecentDeposits(prev => {
+                const index = prev.findIndex(d => 
+                  d._id === updatedDeposit._id || 
+                  d._id === updatedDeposit.id ||
+                  (d._id && updatedDeposit._id && d._id.toString() === updatedDeposit._id.toString())
+                )
+                
+                if (index >= 0) {
+                  // Update existing deposit
+                  const updated = [...prev]
+                  updated[index] = {
+                    ...updated[index],
+                    status: updatedDeposit.status || updated[index].status,
+                    amount: updatedDeposit.amount || updated[index].amount,
+                    symbol: updatedDeposit.symbol || updated[index].symbol,
+                    fee: updatedDeposit.fee !== undefined ? updatedDeposit.fee : updated[index].fee,
+                    total: updatedDeposit.total !== undefined ? updatedDeposit.total : updated[index].total,
+                    method: updatedDeposit.method || updated[index].method,
+                    createdAt: updatedDeposit.createdAt || updated[index].createdAt,
+                    ...updatedDeposit
+                  }
+                  return updated
+                } else {
+                  // Add new deposit if not already in list
+                  const formattedDeposit = {
+                    _id: updatedDeposit._id || updatedDeposit.id,
+                    symbol: updatedDeposit.symbol || 'USD',
+                    amount: updatedDeposit.amount || 0,
+                    fee: updatedDeposit.fee || 0,
+                    total: updatedDeposit.total || updatedDeposit.amount || 0,
+                    status: updatedDeposit.status || 'pending',
+                    method: updatedDeposit.method || 'wallet',
+                    createdAt: updatedDeposit.createdAt || new Date().toISOString(),
+                    address: updatedDeposit.address
+                  }
+                  return [formattedDeposit, ...prev].slice(0, 5)
+                }
+              })
+              
+              // Show toast notification
+              const statusText = updatedDeposit.status === 'approved' ? 'approved' :
+                                updatedDeposit.status === 'rejected' ? 'rejected' :
+                                updatedDeposit.status
+              toast({
+                title: "Deposit Status Updated",
+                description: `Your deposit of ${updatedDeposit.amount || 0} ${updatedDeposit.symbol || 'USD'} has been ${statusText}`,
+                variant: updatedDeposit.status === 'approved' ? 'default' : 
+                         updatedDeposit.status === 'rejected' ? 'destructive' : 'default'
+              })
+            })
+
+            // Fetch initial deposits
+            const data = await depositAPI.getHistory(token, { limit: 5 })
+            if (Array.isArray(data)) {
+              setRecentDeposits(data)
+            }
+
+            return () => {
+              unsubscribe()
+            }
+          }
+        } catch (e) {
+          console.error('Error decoding token:', e)
+          // Fallback: just fetch deposits without WebSocket
+          const data = await depositAPI.getHistory(token, { limit: 5 })
+          if (Array.isArray(data)) {
+            setRecentDeposits(data)
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching recent deposits:', error)
+      }
+    }
+
+    fetchRecentDeposits()
+  }, [toast])
+
   const calculateFee = (amount: number) => {
+    if (!selectedCurrency) return 0
     return (amount * selectedCurrency.fee) / 100
   }
 
@@ -59,7 +202,23 @@ export default function DepositPage() {
     return amount + calculateFee(amount)
   }
 
+  const getCoinIcon = (symbol: string, customIcon?: string) => {
+    if (customIcon) {
+      return <div className="h-5 w-5 bg-purple-500 rounded-full flex items-center justify-center text-xs text-white">{symbol.substring(0, 1)}</div>
+    }
+    switch (symbol.toUpperCase()) {
+      case "BTC":
+        return <Bitcoin className="h-5 w-5 text-orange-400" />
+      case "USD":
+        return <DollarSign className="h-5 w-5 text-green-400" />
+      default:
+        return <div className="h-5 w-5 bg-blue-500 rounded-full flex items-center justify-center text-xs text-white">{symbol.substring(0, 1)}</div>
+    }
+  }
+
   const handleDeposit = async () => {
+    if (!selectedCurrency) return
+    
     const depositAmount = Number.parseFloat(amount)
 
     if (!depositAmount || depositAmount < selectedCurrency.minDeposit) {
@@ -73,23 +232,152 @@ export default function DepositPage() {
 
     setIsProcessing(true)
 
-    // Simulate deposit processing
-    setTimeout(() => {
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+      if (!token) {
+        toast({
+          title: "Authentication Required",
+          description: "Please log in to make a deposit",
+          variant: "destructive"
+        })
+        setIsProcessing(false)
+        return
+      }
+
+      const response = await depositAPI.create(token, {
+        symbol: selectedCurrency.symbol,
+        amount: depositAmount,
+        method: depositMethod as 'wallet' | 'bank' | 'card',
+        address: selectedCurrency.address
+      })
+
+      // Check for errors in response
+      if (response.error || !response.deposit) {
+        const errorMessage = response.error || response.message || "Failed to create deposit request"
+        toast({
+          title: "Error",
+          description: errorMessage,
+          variant: "destructive"
+        })
+        setIsProcessing(false)
+        return
+      }
+
+      // Success - show toast
       toast({
         title: "Deposit Initiated",
         description: `Your deposit of ${depositAmount} ${selectedCurrency.symbol} is pending admin approval. You will be notified once processed.`,
       })
+      
+      // Clear amount input
       setAmount("")
+      
+      // Add deposit immediately to recent deposits list
+      const newDeposit = {
+        _id: response.deposit._id || response.deposit.id,
+        symbol: response.deposit.symbol || selectedCurrency.symbol,
+        amount: response.deposit.amount || depositAmount,
+        fee: response.deposit.fee || 0,
+        total: response.deposit.total || (depositAmount + (depositAmount * selectedCurrency.fee / 100)),
+        status: response.deposit.status || 'pending',
+        method: response.deposit.method || depositMethod,
+        createdAt: response.deposit.createdAt || new Date().toISOString(),
+        address: response.deposit.address || selectedCurrency.address
+      }
+      
+      // Update recent deposits immediately
+      setRecentDeposits(prev => {
+        // Check if deposit already exists to avoid duplicates
+        const exists = prev.find(d => d._id === newDeposit._id)
+        if (exists) return prev
+        return [newDeposit, ...prev].slice(0, 5)
+      })
+      
+      // Also refresh from server to ensure consistency
+      try {
+        const data = await depositAPI.getHistory(token, { limit: 5 })
+        if (Array.isArray(data)) {
+          setRecentDeposits(data)
+        }
+      } catch (error) {
+        console.error('Error refreshing deposits:', error)
+        // Don't show error toast here as deposit was already created successfully
+      }
+    } catch (error: any) {
+      console.error('Error creating deposit:', error)
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create deposit request. Please try again.",
+        variant: "destructive"
+      })
+    } finally {
       setIsProcessing(false)
-    }, 2000)
+    }
   }
 
-  const copyAddress = (address: string) => {
+  const copyAddress = (address?: string) => {
+    if (!address) return
     navigator.clipboard.writeText(address)
     toast({
       title: "Address Copied",
       description: "Wallet address has been copied to clipboard",
     })
+  }
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case "approved":
+        return "bg-green-500/20 text-green-400 border-green-500/30"
+      case "rejected":
+        return "bg-red-500/20 text-red-400 border-red-500/30"
+      case "pending":
+      default:
+        return "bg-yellow-500/20 text-yellow-400 border-yellow-500/30"
+    }
+  }
+
+  const formatDate = (dateString: string) => {
+    const date = new Date(dateString)
+    return date.toLocaleDateString('en-US', { 
+      month: 'short', 
+      day: 'numeric', 
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  }
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
+        <DashboardHeader />
+        <main className="container mx-auto px-4 py-6">
+          <div className="max-w-4xl mx-auto">
+            <div className="flex items-center justify-center h-64">
+              <Loader2 className="h-8 w-8 animate-spin text-purple-400" />
+            </div>
+          </div>
+        </main>
+      </div>
+    )
+  }
+
+  if (!selectedCurrency || coins.length === 0) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
+        <DashboardHeader />
+        <main className="container mx-auto px-4 py-6">
+          <div className="max-w-4xl mx-auto">
+            <Alert className="border-red-500/30 bg-red-500/10">
+              <AlertCircle className="h-4 w-4 text-red-400" />
+              <AlertDescription className="text-red-200">
+                No deposit coins available at the moment. Please try again later.
+              </AlertDescription>
+            </Alert>
+          </div>
+        </main>
+      </div>
+    )
   }
 
   return (
@@ -111,7 +399,7 @@ export default function DepositPage() {
             </div>
             <div className="flex items-center space-x-2">
               <Link href="/dashboard">
-                <Button variant="ghost" className="text-gray-400 hover:text-white">
+                <Button variant="outline" className="border-purple-500/50 text-purple-300 hover:bg-purple-500/20 hover:text-purple-200 hover:border-purple-400/70 bg-purple-500/10">
                   ← Back to Dashboard
                 </Button>
               </Link>
@@ -127,11 +415,11 @@ export default function DepositPage() {
                   <CardDescription className="text-gray-300">Choose the currency you want to deposit</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  {supportedCurrencies.map((currency) => (
+                  {coins.map((currency) => (
                     <div
-                      key={currency.symbol}
+                      key={currency._id}
                       className={`p-4 rounded-lg cursor-pointer transition-colors border ${
-                        selectedCurrency.symbol === currency.symbol
+                        selectedCurrency?._id === currency._id
                           ? "bg-purple-500/20 border-purple-500/50"
                           : "bg-white/5 border-white/10 hover:bg-white/10"
                       }`}
@@ -139,7 +427,7 @@ export default function DepositPage() {
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center space-x-3">
-                          {currency.icon}
+                          {getCoinIcon(currency.symbol, currency.icon)}
                           <div>
                             <p className="font-medium text-white">{currency.symbol}</p>
                             <p className="text-sm text-gray-400">{currency.name}</p>
@@ -174,7 +462,7 @@ export default function DepositPage() {
                   </div>
                   <div className="flex items-start space-x-2">
                     <div className="w-2 h-2 bg-blue-400 rounded-full mt-2 flex-shrink-0"></div>
-                    <p>Only send {selectedCurrency.symbol} to the provided address</p>
+                    <p>Only send {selectedCurrency?.symbol} to the provided address</p>
                   </div>
                   <div className="flex items-start space-x-2">
                     <div className="w-2 h-2 bg-red-400 rounded-full mt-2 flex-shrink-0"></div>
@@ -188,25 +476,25 @@ export default function DepositPage() {
             <div className="lg:col-span-2">
               <Card className="bg-white/5 border-white/10 backdrop-blur-sm">
                 <CardHeader>
-                  <CardTitle className="text-white">Deposit {selectedCurrency.name}</CardTitle>
+                  <CardTitle className="text-white">Deposit {selectedCurrency?.name}</CardTitle>
                   <CardDescription className="text-gray-300">Enter the amount you want to deposit</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <Tabs value={depositMethod} onValueChange={setDepositMethod} className="space-y-6">
                     <TabsList className="grid w-full grid-cols-2 bg-white/5">
-                      {selectedCurrency.methods.includes("wallet") && (
+                      {selectedCurrency?.methods.includes("wallet") && (
                         <TabsTrigger value="wallet" className="text-white data-[state=active]:bg-purple-500">
                           <Wallet className="mr-2 h-4 w-4" />
                           Wallet Transfer
                         </TabsTrigger>
                       )}
-                      {selectedCurrency.methods.includes("bank") && (
+                      {selectedCurrency?.methods.includes("bank") && (
                         <TabsTrigger value="bank" className="text-white data-[state=active]:bg-purple-500">
                           <CreditCard className="mr-2 h-4 w-4" />
                           Bank Transfer
                         </TabsTrigger>
                       )}
-                      {selectedCurrency.methods.includes("card") && (
+                      {selectedCurrency?.methods.includes("card") && (
                         <TabsTrigger value="card" className="text-white data-[state=active]:bg-purple-500">
                           <CreditCard className="mr-2 h-4 w-4" />
                           Credit Card
@@ -219,21 +507,21 @@ export default function DepositPage() {
                       <div className="space-y-4">
                         <div className="space-y-2">
                           <Label htmlFor="amount" className="text-white">
-                            Amount ({selectedCurrency.symbol})
+                            Amount ({selectedCurrency?.symbol})
                           </Label>
                           <Input
                             id="amount"
                             type="number"
                             value={amount}
                             onChange={(e) => setAmount(e.target.value)}
-                            placeholder={`Min: ${selectedCurrency.minDeposit} ${selectedCurrency.symbol}`}
+                            placeholder={`Min: ${selectedCurrency?.minDeposit} ${selectedCurrency?.symbol}`}
                             className="bg-white/10 border-white/20 text-white text-lg h-12"
                             step="0.00000001"
-                            min={selectedCurrency.minDeposit}
+                            min={selectedCurrency?.minDeposit}
                           />
                         </div>
 
-                        {amount && Number.parseFloat(amount) > 0 && (
+                        {amount && Number.parseFloat(amount) > 0 && selectedCurrency && (
                           <div className="bg-white/5 rounded-lg p-4 space-y-2">
                             <div className="flex justify-between text-sm">
                               <span className="text-gray-400">Deposit Amount:</span>
@@ -259,40 +547,42 @@ export default function DepositPage() {
                       </div>
 
                       {/* Wallet Address */}
-                      <div className="space-y-4">
-                        <Label className="text-white">Deposit Address</Label>
-                        <div className="bg-white/5 rounded-lg p-4">
-                          <div className="flex items-center justify-between mb-3">
-                            <span className="text-sm text-gray-400">
-                              Send {selectedCurrency.symbol} to this address:
-                            </span>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => copyAddress(selectedCurrency.address)}
-                              className="text-purple-400 hover:text-purple-300"
-                            >
-                              <Copy className="h-4 w-4 mr-1" />
-                              Copy
-                            </Button>
-                          </div>
+                      {selectedCurrency?.address && (
+                        <div className="space-y-4">
+                          <Label className="text-white">Deposit Address</Label>
+                          <div className="bg-white/5 rounded-lg p-4">
+                            <div className="flex items-center justify-between mb-3">
+                              <span className="text-sm text-gray-400">
+                                Send {selectedCurrency.symbol} to this address:
+                              </span>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => copyAddress(selectedCurrency.address)}
+                                className="text-purple-400 hover:text-purple-300"
+                              >
+                                <Copy className="h-4 w-4 mr-1" />
+                                Copy
+                              </Button>
+                            </div>
                           <div className="bg-black/20 rounded p-3 font-mono text-sm text-white break-all">
-                            {selectedCurrency.address}
+                            {selectedCurrency?.address}
                           </div>
-                        </div>
+                          </div>
 
-                        <Alert className="border-yellow-500/30 bg-yellow-500/10">
-                          <AlertCircle className="h-4 w-4 text-yellow-400" />
-                          <AlertDescription className="text-yellow-200">
-                            Only send {selectedCurrency.symbol} to this address. Sending any other currency will result
-                            in permanent loss of funds.
-                          </AlertDescription>
-                        </Alert>
-                      </div>
+                          <Alert className="border-yellow-500/30 bg-yellow-500/10">
+                            <AlertCircle className="h-4 w-4 text-yellow-400" />
+                            <AlertDescription className="text-yellow-200">
+                              Only send {selectedCurrency.symbol} to this address. Sending any other currency will result
+                              in permanent loss of funds.
+                            </AlertDescription>
+                          </Alert>
+                        </div>
+                      )}
 
                       <Button
                         onClick={handleDeposit}
-                        disabled={!amount || Number.parseFloat(amount) < selectedCurrency.minDeposit || isProcessing}
+                        disabled={!amount || !selectedCurrency || Number.parseFloat(amount) < selectedCurrency.minDeposit || isProcessing}
                         className="w-full bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 h-12"
                       >
                         {isProcessing ? "Processing..." : `Confirm Deposit`}
@@ -334,29 +624,32 @@ export default function DepositPage() {
                   <CardTitle className="text-white">Recent Deposits</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between p-3 bg-white/5 rounded-lg">
-                      <div className="flex items-center space-x-3">
-                        <Bitcoin className="h-5 w-5 text-orange-400" />
-                        <div>
-                          <p className="font-medium text-white">0.5 BTC</p>
-                          <p className="text-sm text-gray-400">Jan 20, 2024 10:30 AM</p>
+                  {recentDeposits.length > 0 ? (
+                    <div className="space-y-3">
+                      {recentDeposits.map((deposit) => (
+                        <div key={deposit._id} className="flex items-center justify-between p-3 bg-white/5 rounded-lg">
+                          <div className="flex items-center space-x-3">
+                            {getCoinIcon(deposit.symbol)}
+                            <div>
+                              <p className="font-medium text-white">
+                                {deposit.amount} {deposit.symbol}
+                              </p>
+                              <p className="text-sm text-gray-400">
+                                {formatDate(deposit.createdAt)}
+                              </p>
+                            </div>
+                          </div>
+                          <Badge className={getStatusColor(deposit.status)}>
+                            {deposit.status.charAt(0).toUpperCase() + deposit.status.slice(1)}
+                          </Badge>
                         </div>
-                      </div>
-                      <Badge className="bg-yellow-500/20 text-yellow-400 border-yellow-500/30">Pending</Badge>
+                      ))}
                     </div>
-
-                    <div className="flex items-center justify-between p-3 bg-white/5 rounded-lg">
-                      <div className="flex items-center space-x-3">
-                        <DollarSign className="h-5 w-5 text-green-400" />
-                        <div>
-                          <p className="font-medium text-white">$1,000 USD</p>
-                          <p className="text-sm text-gray-400">Jan 19, 2024 2:15 PM</p>
-                        </div>
-                      </div>
-                      <Badge className="bg-green-500/20 text-green-400 border-green-500/30">Completed</Badge>
+                  ) : (
+                    <div className="text-center py-8 text-gray-400">
+                      <p>No recent deposits</p>
                     </div>
-                  </div>
+                  )}
                 </CardContent>
               </Card>
             </div>

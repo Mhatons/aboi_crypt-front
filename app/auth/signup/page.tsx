@@ -13,6 +13,7 @@ import { TrendingUp, Mail, Lock, Eye, EyeOff, User } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useToast } from "@/hooks/use-toast"
+import { register, sendVerificationCode } from '@/lib/api'
 
 export default function SignUpPage() {
   const [formData, setFormData] = useState({
@@ -41,7 +42,7 @@ export default function SignUpPage() {
 
     if (formData.password !== formData.confirmPassword) {
       toast({
-        title: "Error",
+        title: "❌ Error",
         description: "Passwords do not match.",
         variant: "destructive",
       })
@@ -50,7 +51,7 @@ export default function SignUpPage() {
 
     if (!acceptTerms) {
       toast({
-        title: "Error",
+        title: "❌ Error",
         description: "Please accept the terms and conditions.",
         variant: "destructive",
       })
@@ -58,23 +59,40 @@ export default function SignUpPage() {
     }
 
     setIsLoading(true)
+    try {
+      const result = await register(formData.firstName, formData.lastName, formData.email, formData.password)
+      if (result.error) {
+        toast({
+          title: "❌ Registration Failed",
+          description: result.error,
+          variant: "destructive",
+        })
+        setIsLoading(false)
+        return
+      }
 
-    // Simulate account creation
-    setTimeout(() => {
-      router.push("/dashboard")
+      // Send verification code after successful registration
+      await sendVerificationCode(formData.email);
+      
+      router.push(`/auth/verify?email=${encodeURIComponent(formData.email)}`)
       toast({
-        title: "Account created!",
-        description: "Welcome to CryptoTrade Pro. Your account has been created successfully.",
+        title: "✅ Account Created Successfully!",
+        description: "A verification code has been sent to your email. Please verify to activate your account.",
       })
+    } catch (err) {
+      toast({
+        title: "❌ Registration Failed",
+        description: "An unexpected error occurred. Please try again.",
+        variant: "destructive",
+      })
+    } finally {
       setIsLoading(false)
-    }, 1000)
+    }
   }
+  
 
   const handleGoogleSignUp = () => {
-    toast({
-      title: "Google Sign Up",
-      description: "Google authentication would be implemented here.",
-    })
+    window.location.href = 'http://localhost:5000/api/auth/google';
   }
 
   return (

@@ -99,7 +99,7 @@ export function CryptoPriceCard({
         price_change_percentage_24h: prev.price_change_percentage_24h + (Math.random() - 0.5) * 0.1,
         last_updated: new Date().toISOString(),
       }))
-    }, 3000)
+    }, 30000) // Changed from 3000ms to 30000ms (30 seconds)
 
     return () => clearInterval(interval)
   }, [])

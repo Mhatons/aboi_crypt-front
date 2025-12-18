@@ -102,41 +102,46 @@ const generateCandlestickData = (coinId: string, days = 30): CandlestickData[] =
 // Fetch crypto prices with robust error handling
 export async function fetchCryptoPrices(coinIds: string[]): Promise<CryptoPrice[]> {
   try {
-    const response = await fetch(
-      `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${coinIds.join(",")}&order=market_cap_desc&per_page=10&page=1&sparkline=false&price_change_percentage=24h`,
-      {
-        headers: {
-          Accept: "application/json",
-        },
-      },
-    )
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`)
+    // Map coinIds to Binance symbols (e.g., BTCUSDT)
+    const symbolMap: Record<string, string> = {
+      bitcoin: 'BTCUSDT',
+      ethereum: 'ETHUSDT',
+      solana: 'SOLUSDT',
+      cardano: 'ADAUSDT',
+      binancecoin: 'BNBUSDT',
+      ripple: 'XRPUSDT',
+      dogecoin: 'DOGEUSDT',
+      litecoin: 'LTCUSDT',
+      polygon: 'MATICUSDT',
+      polkadot: 'DOTUSDT',
     }
-
-    const data = await response.json()
-
-    if (!Array.isArray(data) || data.length === 0) {
-      throw new Error("Invalid API response format")
-    }
-
-    return data.map((coin: any) => ({
-      id: coin.id || "unknown",
-      symbol: coin.symbol || "unknown",
-      name: coin.name || "Unknown",
-      current_price: typeof coin.current_price === "number" ? coin.current_price : 0,
-      price_change_percentage_24h:
-        typeof coin.price_change_percentage_24h === "number" ? coin.price_change_percentage_24h : 0,
-      high_24h: typeof coin.high_24h === "number" ? coin.high_24h : 0,
-      low_24h: typeof coin.low_24h === "number" ? coin.low_24h : 0,
-      total_volume: typeof coin.total_volume === "number" ? coin.total_volume : 0,
-      last_updated: coin.last_updated || new Date().toISOString(),
-    }))
+    const symbols = coinIds.map(id => symbolMap[id]).filter(Boolean);
+    if (symbols.length === 0) throw new Error('No valid symbols');
+    // Fetch ticker data for all symbols
+    const response = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(symbols))}`);
+    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data) || data.length === 0) throw new Error('Invalid API response format');
+    // Map Binance data to CryptoPrice
+    return data.map((item: any) => {
+      // Reverse map symbol to id
+      const id = Object.keys(symbolMap).find(key => symbolMap[key] === item.symbol) || item.symbol;
+      return {
+        id,
+        symbol: item.symbol.replace('USDT', '').toLowerCase(),
+        name: id.charAt(0).toUpperCase() + id.slice(1),
+        current_price: parseFloat(item.lastPrice),
+        price_change_percentage_24h: parseFloat(item.priceChangePercent),
+        high_24h: parseFloat(item.highPrice),
+        low_24h: parseFloat(item.lowPrice),
+        total_volume: parseFloat(item.quoteVolume),
+        last_updated: new Date().toISOString(),
+      };
+    });
   } catch (error) {
-    console.warn("API fetch failed, using default data:", error)
+    console.warn('API fetch failed, using default data:', error);
     // Return default data instead of throwing
-    return getDefaultCryptoData().filter((coin) => coinIds.includes(coin.id))
+    return getDefaultCryptoData().filter((coin) => coinIds.includes(coin.id));
   }
 }
 
@@ -144,15 +149,19 @@ export async function fetchCryptoPrices(coinIds: string[]): Promise<CryptoPrice[
 export async function fetchHistoricalData(coinId: string, days = 30): Promise<CandlestickData[]> {
   try {
     // Try OHLC endpoint first
+    const ohlcParams = new URLSearchParams({
+      vs_currency: 'usd',
+      days: days.toString(),
+      endpoint: 'ohlc',
+    })
     const ohlcResponse = await fetch(
-      `https://api.coingecko.com/api/v3/coins/${coinId}/ohlc?vs_currency=usd&days=${days}`,
+      `/api/coingecko?coinId=${coinId}&vs_currency=usd&days=${days}&endpoint=ohlc`,
       {
         headers: {
           Accept: "application/json",
         },
       },
     )
-
     if (ohlcResponse.ok) {
       const ohlcData = await ohlcResponse.json()
       if (Array.isArray(ohlcData) && ohlcData.length > 0) {
@@ -166,17 +175,15 @@ export async function fetchHistoricalData(coinId: string, days = 30): Promise<Ca
         }))
       }
     }
-
     // Fallback to market_chart endpoint
     const chartResponse = await fetch(
-      `https://api.coingecko.com/api/v3/coins/${coinId}/market_chart?vs_currency=usd&days=${days}&interval=daily`,
+      `/api/coingecko?coinId=${coinId}&vs_currency=usd&days=${days}&endpoint=market_chart`,
       {
         headers: {
           Accept: "application/json",
         },
       },
     )
-
     if (chartResponse.ok) {
       const chartData = await chartResponse.json()
       if (chartData.prices && Array.isArray(chartData.prices)) {
@@ -194,12 +201,76 @@ export async function fetchHistoricalData(coinId: string, days = 30): Promise<Ca
         })
       }
     }
-
     throw new Error("All API endpoints failed")
   } catch (error) {
     console.warn(`Historical data fetch failed for ${coinId}, using simulated data:`, error)
     // Always return simulated data instead of throwing
     return generateCandlestickData(coinId, days)
+  }
+}
+
+// Fetch historical OHLCV data from Binance
+export async function fetchBinanceOHLCV(symbol: string, days = 30): Promise<CandlestickData[]> {
+  try {
+    // Binance returns up to 1000 candles per request; 1d interval for daily candles
+    const endTime = Date.now();
+    const startTime = endTime - days * 24 * 60 * 60 * 1000;
+    const url = `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=1d&startTime=${startTime}&endTime=${endTime}`;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data) || data.length === 0) throw new Error('Invalid API response format');
+    // Map Binance kline data to CandlestickData
+    return data.map((item: any[]) => ({
+      time: item[0], // open time (ms)
+      open: parseFloat(item[1]),
+      high: parseFloat(item[2]),
+      low: parseFloat(item[3]),
+      close: parseFloat(item[4]),
+      volume: parseFloat(item[7]), // quote asset volume
+    }));
+  } catch (error) {
+    console.warn('Binance OHLCV fetch failed, using simulated data:', error);
+    // Always return simulated data instead of throwing
+    return generateCandlestickData(symbol.toLowerCase(), days);
+  }
+}
+
+// Fetch real-time OHLC data from our backend with MongoDB persistence
+export async function fetchRealTimeOHLC(symbol: string, interval: string = '1m', limit: number = 100): Promise<CandlestickData[]> {
+  try {
+    const response = await fetch(`http://localhost:5000/api/ohlc/latest?symbol=${symbol}&interval=${interval}&limit=${limit}`);
+    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+    const data = await response.json();
+    
+    if (data.candles && Array.isArray(data.candles)) {
+      return data.candles;
+    }
+    
+    throw new Error('Invalid response format');
+  } catch (error) {
+    console.warn('Real-time OHLC fetch failed, using simulated data:', error);
+    // Fallback to simulated data
+    return generateCandlestickData(symbol.toLowerCase(), Math.ceil(limit / 24)); // Approximate days
+  }
+}
+
+// Fetch regular OHLC data from our backend
+export async function fetchOHLC(symbol: string, interval: string = '1m', limit: number = 100): Promise<CandlestickData[]> {
+  try {
+    const response = await fetch(`http://localhost:5000/api/ohlc?symbol=${symbol}&interval=${interval}&limit=${limit}`);
+    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+    const data = await response.json();
+    
+    if (data.candles && Array.isArray(data.candles)) {
+      return data.candles;
+    }
+    
+    throw new Error('Invalid response format');
+  } catch (error) {
+    console.warn('OHLC fetch failed, using simulated data:', error);
+    // Fallback to simulated data
+    return generateCandlestickData(symbol.toLowerCase(), Math.ceil(limit / 24)); // Approximate days
   }
 }
 

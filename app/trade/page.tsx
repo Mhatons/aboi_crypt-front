@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { DashboardHeader } from "@/components/dashboard-header"
-import { RealCandlestickChart } from "@/components/real-candlestick-chart"
+import BinanceCandlestickChart from "@/components/binance-candlestick-chart"
 import { LivePriceIndicator } from "@/components/live-price-indicator"
 import {
   TrendingUp,
@@ -281,7 +281,7 @@ export default function TradePage() {
             </div>
             <div className="flex items-center space-x-2">
               <Link href="/dashboard">
-                <Button variant="ghost" className="text-gray-400 hover:text-white">
+                <Button variant="outline" className="border-purple-500/50 text-purple-300 hover:bg-purple-500/20 hover:text-purple-200 hover:border-purple-400/70 bg-purple-500/10">
                   ← Back to Dashboard
                 </Button>
               </Link>
@@ -305,11 +305,11 @@ export default function TradePage() {
                   <div className="flex items-center justify-between">
                     <CardTitle className="text-white">Live Trading Pairs</CardTitle>
                     <Button
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
                       onClick={refreshData}
                       disabled={loading}
-                      className="text-gray-400 hover:text-white"
+                      className="border-blue-500/50 text-blue-300 hover:bg-blue-500/20 hover:text-blue-200 hover:border-blue-400/70 bg-blue-500/10"
                     >
                       <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
                     </Button>
@@ -423,11 +423,11 @@ export default function TradePage() {
                           <CardDescription className="text-gray-300">Live data with constant updates</CardDescription>
                         </CardHeader>
                         <CardContent>
-                          <RealCandlestickChart
-                            coinId={selectedPair.coinId}
-                            coinSymbol={selectedPair.baseSymbol}
-                            coinName={selectedPair.symbol}
-                            currentPrice={selectedPair.price}
+                          <BinanceCandlestickChart
+                            symbol={selectedPair && selectedPair.baseSymbol ? `${selectedPair.baseSymbol}USDT` : 'BTCUSDT'}
+                            interval={'1m'}
+                            height={400}
+                            showControls={true}
                           />
                         </CardContent>
                       </Card>
